@@ -1,80 +1,124 @@
 
 import unittest
 import sys
-import os
+from pathlib import Path
 
-# Import the robot class from main.py
-sys.path.insert(
-    0,
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-)
+# Add the main project folder to Python's import path.
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PROJECT_ROOT))
 
 from main import RobotPrinter
 
 
 class TestRobotPrinter(unittest.TestCase):
 
-    def test_left_direction(self):
+    def test_left_strategy(self):
         robot = RobotPrinter(10, "CAT", 2)
-
-        direction = robot.generate_commands()
-
-        self.assertEqual(direction, "LEFT")
-
-    def test_right_direction(self):
-        robot = RobotPrinter(10, "HELLO", 6)
-
-        direction = robot.generate_commands()
-
-        self.assertEqual(direction, "RIGHT")
-
-    def test_robot_starts_at_given_position(self):
-        robot = RobotPrinter(10, "CAT", 5)
-
-        self.assertEqual(robot.position, 5)
-
-    def test_left_movement_commands(self):
-        robot = RobotPrinter(10, "CAT", 2)
-
-        robot.generate_commands()
 
         self.assertEqual(
-            robot.actions[0],
-            ("move", 1, "LEFT")
+            robot.selected_direction, "LEFT"
         )
 
-    def test_character_printing(self):
+    def test_right_strategy(self):
+        robot = RobotPrinter(10, "HELLO", 6)
+
+        self.assertEqual(
+            robot.selected_direction, "RIGHT"
+        )
+
+    def test_left_movement_calculation(self):
         robot = RobotPrinter(10, "CAT", 2)
 
-        robot.generate_commands()
+        self.assertEqual(
+            robot.analysis["left"], 3
+        )
 
-        printed_characters = [
+    def test_right_movement_calculation(self):
+        robot = RobotPrinter(10, "CAT", 9)
+
+        self.assertEqual(
+            robot.analysis["right"], 3
+        )
+
+    def test_tie_selects_left(self):
+        robot = RobotPrinter(9, "CAT", 5)
+
+        self.assertEqual(
+            robot.selected_direction, "LEFT"
+        )
+
+    def test_movement_count_matches_commands(self):
+        robot = RobotPrinter(10, "HELLO", 6)
+
+        movement_commands = sum(
+            1 for action in robot.actions
+            if action[0] == "MOVE"
+        )
+
+        self.assertEqual(
+            movement_commands,
+            robot.calculate_movements(
+                robot.selected_direction
+            )
+        )
+
+    def test_printing_order(self):
+        robot = RobotPrinter(10, "HELLO", 6)
+
+        printed = {
+            action[1]: action[2]
+            for action in robot.actions
+            if action[0] == "PRINT"
+        }
+
+        result = "".join(
+            printed[position]
+            for position in sorted(printed)
+        )
+
+        self.assertEqual(result, "HELLO")
+
+    def test_all_characters_are_printed(self):
+        robot = RobotPrinter(15, "PYTHON", 3)
+
+        characters = [
             action[2]
             for action in robot.actions
-            if action[0] == "print"
+            if action[0] == "PRINT"
         ]
 
         self.assertEqual(
-            printed_characters,
-            ["C", "A", "T"]
+            sorted(characters),
+            sorted("PYTHON")
         )
 
-    def test_right_movement_commands(self):
-        robot = RobotPrinter(10, "CAT", 9)
+    def test_invalid_slots(self):
+        with self.assertRaises(ValueError):
+            RobotPrinter(1, "CAT", 1)
 
-        robot.generate_commands()
+    def test_invalid_starting_position(self):
+        with self.assertRaises(ValueError):
+            RobotPrinter(10, "CAT", 11)
 
-        self.assertEqual(
-            robot.actions[0],
-            ("move", 10, "RIGHT")
-        )
+    def test_word_exceeds_slots(self):
+        with self.assertRaises(ValueError):
+            RobotPrinter(3, "HELLO", 2)
 
-    def test_reset_function(self):
+    def test_empty_word(self):
+        with self.assertRaises(ValueError):
+            RobotPrinter(10, "", 5)
+
+    def test_non_alphabetic_word(self):
+        with self.assertRaises(ValueError):
+            RobotPrinter(10, "HELLO123", 5)
+
+    def test_reset(self):
         robot = RobotPrinter(10, "CAT", 2)
 
-        robot.generate_commands()
         robot.position = 5
         robot.movements = 4
+        robot.index = 3
+        robot.printed = {1: "C"}
 
         robot.reset()
 
@@ -85,4 +129,4 @@ class TestRobotPrinter(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    unittest.main(verbosity=2)

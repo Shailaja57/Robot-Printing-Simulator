@@ -1,15 +1,31 @@
 
 import tkinter as tk
-from tkinter import messagebox
+from tkinter import ttk, messagebox
 
+
+# ==========================================================
+# ROBOT MOVEMENT AND ALGORITHM LOGIC
+# ==========================================================
 
 class RobotPrinter:
-    """Handles robot movement and printing command generation."""
 
     def __init__(self, slots, word, start):
+
         self.slots = slots
         self.word = word.upper()
         self.start = start
+
+        if not isinstance(slots, int) or slots < 2 or slots > 30:
+            raise ValueError("Slots must be between 2 and 30.")
+
+        if not self.word or not self.word.isalpha():
+            raise ValueError("Enter a valid word containing letters only.")
+
+        if len(self.word) > self.slots:
+            raise ValueError("Word length cannot exceed total slots.")
+
+        if not isinstance(start, int) or not 1 <= start <= slots:
+            raise ValueError("Starting position is invalid.")
 
         self.position = start
         self.printed = {}
@@ -17,53 +33,132 @@ class RobotPrinter:
         self.movements = 0
         self.index = 0
 
-    def generate_commands(self):
-        """Generate movement and printing commands."""
+        self.analysis = self.compare_strategies()
+        self.selected_direction = self.analysis["best"]
 
-        self.actions = []
+        self.generate_commands()
 
-        left_distance = self.start - 1
-        right_distance = self.slots - self.start
+    # ------------------------------------------------------
+    # CALCULATE MOVEMENT COST
+    # ------------------------------------------------------
 
-        # Select the nearest endpoint.
-        if left_distance <= right_distance:
-            direction = "LEFT"
-            pos = self.start
+    def calculate_movements(self, direction):
 
-            # Move towards the left endpoint.
+        if direction == "LEFT":
+            endpoint_distance = self.start - 1
+        else:
+            endpoint_distance = self.slots - self.start
+
+        printing_distance = len(self.word) - 1
+
+        return endpoint_distance + printing_distance
+
+    # ------------------------------------------------------
+    # COMPARE BOTH STRATEGIES
+    # ------------------------------------------------------
+
+    def compare_strategies(self):
+
+        left_movements = self.calculate_movements("LEFT")
+        right_movements = self.calculate_movements("RIGHT")
+
+        # Select the strategy with fewer movements.
+        # In case of a tie, select LEFT.
+
+        if left_movements <= right_movements:
+            best = "LEFT"
+            savings = right_movements - left_movements
+        else:
+            best = "RIGHT"
+            savings = left_movements - right_movements
+
+        return {
+            "left": left_movements,
+            "right": right_movements,
+            "best": best,
+            "savings": savings
+        }
+
+    # ------------------------------------------------------
+    # GENERATE COMMANDS FOR A STRATEGY
+    # ------------------------------------------------------
+
+    def build_strategy(self, direction):
+
+        actions = []
+        pos = self.start
+
+        if direction == "LEFT":
+
+            # Move to the first slot.
+
             while pos > 1:
                 pos -= 1
-                self.actions.append(("move", pos, "LEFT"))
+                actions.append(("MOVE", pos, "LEFT"))
 
-            # Print characters from left to right.
+            # Print from left to right.
+
             for i, char in enumerate(self.word):
-                self.actions.append(("print", pos, char))
+
+                actions.append(("PRINT", pos, char))
 
                 if i < len(self.word) - 1:
                     pos += 1
-                    self.actions.append(("move", pos, "RIGHT"))
+                    actions.append(("MOVE", pos, "RIGHT"))
 
         else:
-            direction = "RIGHT"
-            pos = self.start
 
-            # Move towards the right endpoint.
+            # Move to the last slot.
+
             while pos < self.slots:
                 pos += 1
-                self.actions.append(("move", pos, "RIGHT"))
+                actions.append(("MOVE", pos, "RIGHT"))
 
-            # Print characters from right to left.
+            # Print from right to left.
+
             for i in range(len(self.word) - 1, -1, -1):
-                self.actions.append(("print", pos, self.word[i]))
+
+                actions.append(
+                    ("PRINT", pos, self.word[i])
+                )
 
                 if i > 0:
                     pos -= 1
-                    self.actions.append(("move", pos, "LEFT"))
+                    actions.append(("MOVE", pos, "LEFT"))
 
-        return direction
+        return actions
+
+    # ------------------------------------------------------
+    # GENERATE OPTIMAL COMMAND SEQUENCE
+    # ------------------------------------------------------
+
+    def generate_commands(self):
+
+        self.actions = self.build_strategy(
+            self.selected_direction
+        )
+
+        actual_movements = sum(
+            1 for action in self.actions
+            if action[0] == "MOVE"
+        )
+
+        expected_movements = self.calculate_movements(
+            self.selected_direction
+        )
+
+        if actual_movements != expected_movements:
+            raise RuntimeError("Movement calculation mismatch.")
+
+        self.reset()
+
+        return self.actions
+
+    # ------------------------------------------------------
+    # RESET ROBOT STATE
+    # ------------------------------------------------------
 
     def reset(self):
-        """Reset robot state for a new simulation."""
 
         self.position = self.start
         self.printed = {}
@@ -71,169 +166,332 @@ class RobotPrinter:
         self.index = 0
 
 
+# ==========================================================
+# GRAPHICAL SIMULATOR
+# ==========================================================
+
 class RobotSimulatorApp:
 
     def __init__(self, root):
 
         self.root = root
-        self.root.title("Smart Robot Printing Simulator")
-        self.root.geometry("950x720")
+
+        self.root.title(
+            "Smart Robot Printing Simulator | Final Edition"
+        )
+
+        self.root.geometry("1100x850")
+        self.root.minsize(950, 750)
         self.root.configure(bg="#101827")
 
         self.robot = None
-        self.slot_width = 0
-        self.track_start = 0
+        self.after_id = None
 
         self.paused = False
-        self.after_id = None
-        self.animation_delay = 500
+        self.running = False
+
+        self.speed = tk.IntVar(value=500)
+
+        self.track_start = 30
+        self.slot_width = 0
 
         self.create_interface()
 
-    # ---------------- INTERFACE ----------------
+    # ======================================================
+    # INTERFACE
+    # ======================================================
 
     def create_interface(self):
+
+        # Header
 
         tk.Label(
             self.root,
             text="SMART ROBOT PRINTING SIMULATOR",
-            font=("Arial", 21, "bold"),
+            font=("Arial", 23, "bold"),
             bg="#101827",
             fg="white"
-        ).pack(pady=20)
+        ).pack(pady=(18, 4))
 
         tk.Label(
             self.root,
-            text="Optimized movement and automated word printing",
-            font=("Arial", 11),
+            text="INTELLIGENT MOVEMENT PLANNING AND PERFORMANCE ANALYSIS",
+            font=("Arial", 10, "bold"),
             bg="#101827",
-            fg="#9CA3AF"
-        ).pack(pady=2)
+            fg="#38BDF8"
+        ).pack(pady=(0, 15))
 
         # Input panel
+
         panel = tk.Frame(
             self.root,
             bg="#1E293B",
-            padx=20,
-            pady=15
-        )
-        panel.pack(pady=20)
-
-        self.slots_entry = self.make_input(
-            panel, "Total Slots", "10", 0
-        )
-
-        self.word_entry = self.make_input(
-            panel, "Word", "HELLO", 1
-        )
-
-        self.start_entry = self.make_input(
-            panel, "Starting Position", "6", 2
-        )
-
-        # Start button
-        self.start_button = tk.Button(
-            panel,
-            text="START SIMULATION",
-            command=self.start_simulation,
-            bg="#2563EB",
-            fg="white",
-            font=("Arial", 10, "bold"),
             padx=15,
-            pady=9,
-            relief="flat"
-        )
-        self.start_button.grid(
-            row=0, column=3, rowspan=2, padx=15
+            pady=12
         )
 
-        # Reset button
-        self.reset_button = tk.Button(
+        panel.pack(fill="x", padx=25, pady=8)
+
+        self.slots_entry = self.create_input(
+            panel, "TOTAL SLOTS", "10", 0
+        )
+
+        self.word_entry = self.create_input(
+            panel, "WORD TO PRINT", "HELLO", 1
+        )
+
+        self.start_entry = self.create_input(
+            panel, "START POSITION", "6", 2
+        )
+
+        # Buttons
+
+        buttons = tk.Frame(
             panel,
-            text="RESET",
-            command=self.reset_simulation,
-            bg="#475569",
-            fg="white",
-            font=("Arial", 10, "bold"),
-            padx=20,
-            pady=8,
-            relief="flat"
-        )
-        self.reset_button.grid(
-            row=2, column=3, padx=15, pady=8
+            bg="#1E293B"
         )
 
-        # Pause / Resume button
-        self.pause_button = tk.Button(
-            panel,
-            text="PAUSE",
-            command=self.toggle_pause,
-            bg="#D97706",
-            fg="white",
-            font=("Arial", 10, "bold"),
-            padx=20,
-            pady=8,
-            relief="flat",
-            state="disabled"
-        )
-        self.pause_button.grid(
-            row=2, column=2, padx=10, pady=8
+        buttons.grid(
+            row=0,
+            column=3,
+            rowspan=3,
+            padx=15
         )
 
-        # Robot movement track
-        self.canvas = tk.Canvas(
-            self.root,
-            width=880,
-            height=260,
-            bg="#1E293B",
-            highlightthickness=0
+        self.start_button = self.create_button(
+            buttons,
+            "START",
+            self.start_simulation,
+            "#2563EB"
         )
-        self.canvas.pack(pady=15)
 
-        # Status message
-        self.status = tk.Label(
-            self.root,
-            text="Enter details and start the simulation.",
-            font=("Arial", 12, "bold"),
-            bg="#101827",
-            fg="#38BDF8"
+        self.start_button.pack(fill="x", pady=3)
+
+        self.pause_button = self.create_button(
+            buttons,
+            "PAUSE",
+            self.toggle_pause,
+            "#D97706"
         )
-        self.status.pack(pady=8)
 
-        # Statistics panel
-        stats = tk.Frame(
+        self.pause_button.pack(fill="x", pady=3)
+        self.pause_button.config(state="disabled")
+
+        self.reset_button = self.create_button(
+            buttons,
+            "RESET",
+            self.reset_simulation,
+            "#475569"
+        )
+
+        self.reset_button.pack(fill="x", pady=3)
+
+        # Speed control
+
+        speed_frame = tk.Frame(
             self.root,
             bg="#101827"
         )
-        stats.pack(pady=15)
 
-        self.position_label = self.make_stat(
-            stats, "Position", "0"
+        speed_frame.pack(pady=5)
+
+        tk.Label(
+            speed_frame,
+            text="ANIMATION SPEED",
+            bg="#101827",
+            fg="white",
+            font=("Arial", 9, "bold")
+        ).pack(side="left", padx=10)
+
+        self.speed_slider = tk.Scale(
+            speed_frame,
+            from_=100,
+            to=1000,
+            orient="horizontal",
+            resolution=100,
+            variable=self.speed,
+            bg="#101827",
+            fg="white",
+            troughcolor="#334155",
+            highlightthickness=0,
+            length=300
         )
 
-        self.movement_label = self.make_stat(
-            stats, "Movements", "0"
+        self.speed_slider.pack(side="left")
+
+        # Track canvas
+
+        self.canvas = tk.Canvas(
+            self.root,
+            width=1000,
+            height=240,
+            bg="#1E293B",
+            highlightthickness=0
         )
 
-        self.direction_label = self.make_stat(
-            stats, "Direction", "-"
+        self.canvas.pack(
+            padx=25,
+            pady=10,
+            fill="x"
         )
+
+        # Status
+
+        self.status = tk.Label(
+            self.root,
+            text="READY | Enter details to begin.",
+            font=("Arial", 11, "bold"),
+            bg="#101827",
+            fg="#38BDF8"
+        )
+
+        self.status.pack(pady=5)
+
+        # Statistics
+
+        stats_frame = tk.Frame(
+            self.root,
+            bg="#101827"
+        )
+
+        stats_frame.pack(pady=8)
+
+        self.position_label = self.create_stat(
+            stats_frame, "POSITION", "0"
+        )
+
+        self.movement_label = self.create_stat(
+            stats_frame, "MOVEMENTS", "0"
+        )
+
+        self.direction_label = self.create_stat(
+            stats_frame, "DIRECTION", "-"
+        )
+
+        self.progress_label = self.create_stat(
+            stats_frame, "PROGRESS", "0%"
+        )
+
+        # Strategy comparison
+
+        comparison = tk.Frame(
+            self.root,
+            bg="#1E293B",
+            padx=15,
+            pady=12
+        )
+
+        comparison.pack(
+            fill="x",
+            padx=25,
+            pady=8
+        )
+
+        tk.Label(
+            comparison,
+            text="ALGORITHM COMPARISON",
+            font=("Arial", 12, "bold"),
+            bg="#1E293B",
+            fg="white"
+        ).pack(pady=(0, 8))
+
+        comparison_row = tk.Frame(
+            comparison,
+            bg="#1E293B"
+        )
+
+        comparison_row.pack()
+
+        self.left_label = tk.Label(
+            comparison_row,
+            text="LEFT STRATEGY: -",
+            font=("Arial", 11, "bold"),
+            bg="#1E293B",
+            fg="#60A5FA",
+            width=25
+        )
+
+        self.left_label.pack(side="left", padx=15)
+
+        self.right_label = tk.Label(
+            comparison_row,
+            text="RIGHT STRATEGY: -",
+            font=("Arial", 11, "bold"),
+            bg="#1E293B",
+            fg="#FBBF24",
+            width=25
+        )
+
+        self.right_label.pack(side="left", padx=15)
+
+        self.best_label = tk.Label(
+            comparison,
+            text="BEST STRATEGY: Waiting for input",
+            font=("Arial", 11, "bold"),
+            bg="#1E293B",
+            fg="#34D399"
+        )
+
+        self.best_label.pack(pady=8)
 
         # Printed word
+
         self.output = tk.Label(
             self.root,
-            text="Printed Word: ",
-            font=("Arial", 15, "bold"),
+            text="PRINTED WORD: ",
+            font=("Arial", 16, "bold"),
             bg="#101827",
             fg="#34D399"
         )
-        self.output.pack(pady=15)
+
+        self.output.pack(pady=8)
+
+        # Command log
+
+        log_frame = tk.Frame(
+            self.root,
+            bg="#1E293B",
+            padx=10,
+            pady=8
+        )
+
+        log_frame.pack(
+            fill="both",
+            expand=True,
+            padx=25,
+            pady=(5, 15)
+        )
+
+        tk.Label(
+            log_frame,
+            text="ROBOT COMMAND LOG",
+            font=("Arial", 10, "bold"),
+            bg="#1E293B",
+            fg="white"
+        ).pack(anchor="w", pady=3)
+
+        self.command_log = tk.Text(
+            log_frame,
+            height=5,
+            bg="#0F172A",
+            fg="#CBD5E1",
+            font=("Consolas", 9),
+            relief="flat",
+            state="disabled"
+        )
+
+        self.command_log.pack(
+            fill="both",
+            expand=True
+        )
 
         self.draw_empty_track(10, 6)
 
-    # ---------------- INPUT FIELDS ----------------
+    # ======================================================
+    # REUSABLE INTERFACE COMPONENTS
+    # ======================================================
 
-    def make_input(self, parent, label, default, column):
+    def create_input(self, parent, title, default, row):
 
         frame = tk.Frame(
             parent,
@@ -241,53 +499,70 @@ class RobotSimulatorApp:
         )
 
         frame.grid(
-            row=column,
+            row=row,
             column=0,
-            padx=12,
-            pady=5
-        )
-
-        tk.Label(
-            frame,
-            text=label,
-            bg="#1E293B",
-            fg="white",
-            font=("Arial", 9)
-        ).pack(anchor="w")
-
-        entry = tk.Entry(
-            frame,
-            width=15,
-            font=("Arial", 11),
-            justify="center"
-        )
-
-        entry.insert(0, default)
-        entry.pack(pady=4)
-
-        return entry
-
-    # ---------------- STATISTICS ----------------
-
-    def make_stat(self, parent, title, value):
-
-        frame = tk.Frame(
-            parent,
-            bg="#1E293B",
-            padx=25,
-            pady=12
-        )
-
-        frame.pack(
-            side="left",
-            padx=10
+            padx=10,
+            pady=4,
+            sticky="w"
         )
 
         tk.Label(
             frame,
             text=title,
             bg="#1E293B",
-            fg="#94A3B8"
+            fg="#CBD5E1",
+            font=("Arial", 9, "bold")
+        ).pack(anchor="w")
+
+        entry = tk.Entry(
+            frame,
+            width=17,
+            font=("Arial", 11),
+            justify="center"
+        )
+
+        entry.insert(0, default)
+        entry.pack(pady=3)
+
+        return entry
+
+    def create_button(self, parent, text, command, color):
+
+        return tk.Button(
+            parent,
+            text=text,
+            command=command,
+            bg=color,
+            fg="white",
+            font=("Arial", 10, "bold"),
+            padx=20,
+            pady=7,
+            relief="flat",
+            activebackground=color,
+            activeforeground="white",
+            cursor="hand2"
+        )
+
+    def create_stat(self, parent, title, value):
+
+        frame = tk.Frame(
+            parent,
+            bg="#1E293B",
+            padx=18,
+            pady=9
+        )
+
+        frame.pack(
+            side="left",
+            padx=6
+        )
+
+        tk.Label(
+            frame,
+            text=title,
+            bg="#1E293B",
+            fg="#94A3B8",
+            font=("Arial", 8, "bold")
         ).pack()
 
         label = tk.Label(
@@ -295,26 +570,27 @@ class RobotSimulatorApp:
             text=value,
             bg="#1E293B",
             fg="white",
-            font=("Arial", 16, "bold")
+            font=("Arial", 15, "bold")
         )
 
         label.pack()
 
         return label
 
-    # ---------------- DRAW TRACK ----------------
+    # ======================================================
+    # TRACK DRAWING
+    # ======================================================
 
     def draw_empty_track(self, slots, start):
 
         self.canvas.delete("all")
 
-        width = 840
         self.track_start = 30
-        self.slot_width = width / slots
+        self.slot_width = 940 / slots
 
         self.canvas.create_text(
-            440,
-            30,
+            500,
+            25,
             text="ROBOT MOVEMENT TRACK",
             fill="white",
             font=("Arial", 13, "bold")
@@ -327,34 +603,39 @@ class RobotSimulatorApp:
             ) * self.slot_width
 
             self.canvas.create_rectangle(
-                x, 105,
-                x + self.slot_width, 165,
-                outline="#64748B",
+                x, 95,
+                x + self.slot_width, 150,
                 fill="#334155",
+                outline="#64748B",
                 width=2
             )
 
             self.canvas.create_text(
                 x + self.slot_width / 2,
-                180,
+                168,
                 text=str(i),
                 fill="white",
                 font=("Arial", 9)
             )
 
-        self.draw_robot(start, slots)
+        self.draw_robot(start)
 
-    # ---------------- DRAW ROBOT ----------------
-
-    def draw_robot(self, position, slots):
+    def draw_robot(self, position):
 
         x = self.track_start + (
             position - 0.5
         ) * self.slot_width
 
+        self.canvas.create_line(
+            x, 80,
+            x, 95,
+            fill="#F59E0B",
+            width=4
+        )
+
         self.canvas.create_oval(
-            x - 17, 65,
-            x + 17, 99,
+            x - 17, 45,
+            x + 17, 79,
             fill="#F59E0B",
             outline="white",
             width=2
@@ -362,22 +643,127 @@ class RobotSimulatorApp:
 
         self.canvas.create_text(
             x,
-            82,
+            62,
             text="R",
             fill="#111827",
             font=("Arial", 12, "bold")
         )
 
-        self.canvas.create_line(
-            x, 99,
-            x, 105,
-            fill="#F59E0B",
-            width=3
+    def redraw_track(self):
+
+        self.canvas.delete("all")
+
+        slots = self.robot.slots
+
+        self.track_start = 30
+        self.slot_width = 940 / slots
+
+        self.canvas.create_text(
+            500,
+            25,
+            text="ROBOT MOVEMENT TRACK",
+            fill="white",
+            font=("Arial", 13, "bold")
         )
 
-    # ---------------- START SIMULATION ----------------
+        for i in range(1, slots + 1):
+
+            x = self.track_start + (
+                i - 1
+            ) * self.slot_width
+
+            if i in self.robot.printed:
+                color = "#059669"
+            else:
+                color = "#334155"
+
+            self.canvas.create_rectangle(
+                x, 95,
+                x + self.slot_width, 150,
+                fill=color,
+                outline="#94A3B8",
+                width=2
+            )
+
+            if i in self.robot.printed:
+
+                self.canvas.create_text(
+                    x + self.slot_width / 2,
+                    122,
+                    text=self.robot.printed[i],
+                    fill="white",
+                    font=("Arial", 13, "bold")
+                )
+
+            self.canvas.create_text(
+                x + self.slot_width / 2,
+                168,
+                text=str(i),
+                fill="white",
+                font=("Arial", 9)
+            )
+
+        self.draw_robot(self.robot.position)
+
+    # ======================================================
+    # ALGORITHM COMPARISON DISPLAY
+    # ======================================================
+
+    def display_analysis(self):
+
+        result = self.robot.analysis
+
+        self.left_label.config(
+            text=f"LEFT STRATEGY: {result['left']} movements"
+        )
+
+        self.right_label.config(
+            text=f"RIGHT STRATEGY: {result['right']} movements"
+        )
+
+        if result["savings"] == 0:
+            message = "Both strategies require equal movements."
+        else:
+            message = (
+                f"{result['best']} is more efficient | "
+                f"{result['savings']} movement(s) saved"
+            )
+
+        self.best_label.config(
+            text="BEST STRATEGY: " + message
+        )
+
+    # ======================================================
+    # COMMAND LOG
+    # ======================================================
+
+    def add_log(self, message):
+
+        self.command_log.config(state="normal")
+
+        self.command_log.insert(
+            "end",
+            message + "\n"
+        )
+
+        self.command_log.see("end")
+
+        self.command_log.config(state="disabled")
+
+    def clear_log(self):
+
+        self.command_log.config(state="normal")
+        self.command_log.delete("1.0", "end")
+        self.command_log.config(state="disabled")
+
+    # ======================================================
+    # START SIMULATION
+    # ======================================================
 
     def start_simulation(self):
+
+        if self.running:
+            return
 
         try:
 
@@ -385,76 +771,52 @@ class RobotSimulatorApp:
             start = int(self.start_entry.get())
             word = self.word_entry.get().strip()
 
-            if slots < 2 or slots > 30:
-                raise ValueError(
-                    "Choose between 2 and 30 slots."
-                )
+            self.cancel_animation()
 
-            if not word:
-                raise ValueError(
-                    "Please enter a word."
-                )
-
-            if len(word) > slots:
-                raise ValueError(
-                    "Word cannot exceed the number of slots."
-                )
-
-            if not word.isalpha():
-                raise ValueError(
-                    "Please enter letters only."
-                )
-
-            if start < 1 or start > slots:
-                raise ValueError(
-                    "Starting position is outside the track."
-                )
-
-            # Create robot
             self.robot = RobotPrinter(
-                slots, word, start
+                slots,
+                word,
+                start
             )
 
-            self.robot.reset()
-
-            direction = self.robot.generate_commands()
-
-            self.robot.position = start
+            self.display_analysis()
 
             self.paused = False
-            self.after_id = None
+            self.running = True
 
+            self.position_label.config(text=str(start))
+            self.movement_label.config(text="0")
             self.direction_label.config(
-                text=direction
+                text=self.robot.selected_direction
+            )
+            self.progress_label.config(text="0%")
+
+            self.output.config(text="PRINTED WORD: ")
+
+            self.draw_empty_track(slots, start)
+
+            self.clear_log()
+
+            self.add_log(
+                "SIMULATION STARTED"
             )
 
-            self.position_label.config(
-                text=str(start)
+            self.add_log(
+                f"Selected strategy: {self.robot.selected_direction}"
             )
 
-            self.movement_label.config(
-                text="0"
+            self.add_log(
+                f"Planned movements: {len([a for a in self.robot.actions if a[0] == 'MOVE'])}"
             )
 
-            self.output.config(
-                text="Printed Word: "
-            )
-
-            self.draw_empty_track(
-                slots, start
-            )
-
-            self.start_button.config(
-                state="disabled"
-            )
-
+            self.start_button.config(state="disabled")
             self.pause_button.config(
                 state="normal",
                 text="PAUSE"
             )
 
             self.status.config(
-                text="Robot simulation started!"
+                text="SIMULATION RUNNING..."
             )
 
             self.animate()
@@ -466,20 +828,16 @@ class RobotSimulatorApp:
                 str(error)
             )
 
-    # ---------------- ANIMATION ----------------
+    # ======================================================
+    # ANIMATION ENGINE
+    # ======================================================
 
     def animate(self):
 
-        if self.paused:
+        if not self.running or self.paused:
             return
 
-        if self.robot is None:
-            return
-
-        if self.robot.index >= len(
-            self.robot.actions
-        ):
-
+        if self.robot.index >= len(self.robot.actions):
             self.finish_simulation()
             return
 
@@ -489,7 +847,7 @@ class RobotSimulatorApp:
 
         self.robot.index += 1
 
-        if action[0] == "move":
+        if action[0] == "MOVE":
 
             _, position, direction = action
 
@@ -497,17 +855,25 @@ class RobotSimulatorApp:
             self.robot.movements += 1
 
             self.status.config(
-                text="Robot moving " + direction
+                text="ROBOT MOVING " + direction
             )
 
-        elif action[0] == "print":
+            self.add_log(
+                f"MOVE {direction} -> Position {position}"
+            )
+
+        elif action[0] == "PRINT":
 
             _, position, char = action
 
             self.robot.printed[position] = char
 
             self.status.config(
-                text="Printing character: " + char
+                text=f"PRINTING CHARACTER: {char}"
+            )
+
+            self.add_log(
+                f"PRINT '{char}' -> Position {position}"
             )
 
         self.position_label.config(
@@ -518,51 +884,54 @@ class RobotSimulatorApp:
             text=str(self.robot.movements)
         )
 
-        self.redraw_track()
+        total = len(self.robot.actions)
 
-        printed = "".join(
-            self.robot.printed[position]
-            for position in sorted(
-                self.robot.printed
-            )
+        progress = int(
+            self.robot.index / total * 100
+        ) if total else 100
+
+        self.progress_label.config(
+            text=f"{progress}%"
+        )
+
+        printed_word = "".join(
+            self.robot.printed[p]
+            for p in sorted(self.robot.printed)
         )
 
         self.output.config(
-            text="Printed Word: " + printed
+            text="PRINTED WORD: " + printed_word
         )
 
-        # Schedule the next animation step
+        self.redraw_track()
+
+        delay = self.speed.get()
+
         self.after_id = self.root.after(
-            self.animation_delay,
+            delay,
             self.animate
         )
 
-    # ---------------- PAUSE / RESUME ----------------
+    # ======================================================
+    # PAUSE AND RESUME
+    # ======================================================
 
     def toggle_pause(self):
 
-        if self.robot is None:
+        if not self.running:
             return
 
         if not self.paused:
 
             self.paused = True
-
-            # Cancel pending animation callback
-            if self.after_id is not None:
-
-                self.root.after_cancel(
-                    self.after_id
-                )
-
-                self.after_id = None
+            self.cancel_animation()
 
             self.pause_button.config(
                 text="RESUME"
             )
 
             self.status.config(
-                text="Simulation Paused"
+                text="SIMULATION PAUSED"
             )
 
         else:
@@ -574,100 +943,17 @@ class RobotSimulatorApp:
             )
 
             self.status.config(
-                text="Simulation Resumed"
+                text="SIMULATION RESUMED"
             )
 
             self.animate()
 
-    # ---------------- REDRAW TRACK ----------------
+    # ======================================================
+    # CANCEL PENDING ANIMATION
+    # ======================================================
 
-    def redraw_track(self):
+    def cancel_animation(self):
 
-        self.canvas.delete("all")
-
-        slots = self.robot.slots
-        width = 840
-
-        self.track_start = 30
-        self.slot_width = width / slots
-
-        self.canvas.create_text(
-            440,
-            30,
-            text="ROBOT MOVEMENT TRACK",
-            fill="white",
-            font=("Arial", 13, "bold")
-        )
-
-        for i in range(1, slots + 1):
-
-            x = self.track_start + (
-                i - 1
-            ) * self.slot_width
-
-            color = (
-                "#059669"
-                if i in self.robot.printed
-                else "#334155"
-            )
-
-            self.canvas.create_rectangle(
-                x, 105,
-                x + self.slot_width, 165,
-                fill=color,
-                outline="#94A3B8",
-                width=2
-            )
-
-            if i in self.robot.printed:
-
-                self.canvas.create_text(
-                    x + self.slot_width / 2,
-                    135,
-                    text=self.robot.printed[i],
-                    fill="white",
-                    font=("Arial", 14, "bold")
-                )
-
-            self.canvas.create_text(
-                x + self.slot_width / 2,
-                180,
-                text=str(i),
-                fill="white",
-                font=("Arial", 9)
-            )
-
-        self.draw_robot(
-            self.robot.position,
-            slots
-        )
-
-    # ---------------- FINISH SIMULATION ----------------
-
-    def finish_simulation(self):
-
-        self.after_id = None
-
-        self.status.config(
-            text="SIMULATION COMPLETED SUCCESSFULLY!"
-        )
-
-        self.start_button.config(
-            state="normal"
-        )
-
-        self.pause_button.config(
-            state="disabled",
-            text="PAUSE"
-        )
-
-        self.paused = False
-
-    # ---------------- RESET SIMULATION ----------------
-
-    def reset_simulation(self):
-
-        # Cancel any pending animation
         if self.after_id is not None:
 
             self.root.after_cancel(
@@ -676,18 +962,57 @@ class RobotSimulatorApp:
 
             self.after_id = None
 
-        if self.robot is not None:
+    # ======================================================
+    # FINISH SIMULATION
+    # ======================================================
 
-            slots = self.robot.slots
-            start = self.robot.start
+    def finish_simulation(self):
 
-        else:
+        self.cancel_animation()
 
-            slots = 10
-            start = 6
-
-        self.robot = None
+        self.running = False
         self.paused = False
+
+        self.status.config(
+            text="SIMULATION COMPLETED SUCCESSFULLY!"
+        )
+
+        self.pause_button.config(
+            state="disabled",
+            text="PAUSE"
+        )
+
+        self.start_button.config(
+            state="normal"
+        )
+
+        self.progress_label.config(
+            text="100%"
+        )
+
+        self.add_log(
+            "SIMULATION COMPLETED"
+        )
+
+        self.add_log(
+            f"Total movements: {self.robot.movements}"
+        )
+
+        self.add_log(
+            f"Final word: {self.robot.word}"
+        )
+
+    # ======================================================
+    # RESET SIMULATION
+    # ======================================================
+
+    def reset_simulation(self):
+
+        self.cancel_animation()
+
+        self.running = False
+        self.paused = False
+        self.robot = None
 
         self.start_button.config(
             state="normal"
@@ -698,32 +1023,53 @@ class RobotSimulatorApp:
             text="PAUSE"
         )
 
-        self.position_label.config(
-            text="0"
-        )
-
-        self.movement_label.config(
-            text="0"
-        )
-
-        self.direction_label.config(
-            text="-"
-        )
+        self.position_label.config(text="0")
+        self.movement_label.config(text="0")
+        self.direction_label.config(text="-")
+        self.progress_label.config(text="0%")
 
         self.output.config(
-            text="Printed Word: "
+            text="PRINTED WORD: "
+        )
+
+        self.left_label.config(
+            text="LEFT STRATEGY: -"
+        )
+
+        self.right_label.config(
+            text="RIGHT STRATEGY: -"
+        )
+
+        self.best_label.config(
+            text="BEST STRATEGY: Waiting for input"
         )
 
         self.status.config(
-            text="Simulation reset."
+            text="READY | Simulation reset."
         )
 
-        self.draw_empty_track(
-            slots, start
-        )
+        self.clear_log()
+
+        try:
+            slots = int(self.slots_entry.get())
+            start = int(self.start_entry.get())
+
+            if not 2 <= slots <= 30:
+                raise ValueError
+
+            if not 1 <= start <= slots:
+                raise ValueError
+
+        except ValueError:
+            slots = 10
+            start = 6
+
+        self.draw_empty_track(slots, start)
 
 
-# ---------------- MAIN PROGRAM ----------------
+# ==========================================================
+# MAIN PROGRAM
+# ==========================================================
 
 if __name__ == "__main__":
 

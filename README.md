@@ -1,71 +1,140 @@
 
 # Smart Robot Printing Simulator 🤖
 
-A Python-based graphical simulation of a 1D robot printing system that demonstrates robot movement, endpoint selection and automated word printing.
+A Python-based graphical simulation of a 1D robot printing system featuring endpoint selection, movement optimization, animated printing and algorithm comparison.
 
-## 📌 Project Overview
+## Project Overview
 
-This project simulates a robot moving along a linear track containing multiple slots. The robot accepts a word and starting position, calculates the distance to both endpoints and selects the nearer endpoint to reduce unnecessary movement.
+The Smart Robot Printing Simulator demonstrates how a robot can move along a linear track to print a given word using an optimized movement strategy.
 
-The robot then moves across the track and prints each character while the simulation displays its movement visually.
+The program accepts the total number of slots, a word and the robot's starting position. It calculates the distance to both endpoints, compares the movement costs and selects the strategy requiring fewer movements.
 
-## ✨ Features
+The robot's movement and printing process are displayed through an interactive graphical interface.
 
-- Animated robot movement
-- Automatic endpoint selection
+## Features
+
+- Animated robot movement on a numbered track
+- Automatic nearest-endpoint selection
+- Left and right strategy comparison
+- Mathematical movement cost calculation
+- Movement savings analysis
 - Character-by-character printing
-- Real-time movement counter
-- Current position tracking
-- Pause and Resume functionality
-- Reset simulation
-- Input validation
-- Interactive graphical interface
+- Live position and movement tracking
+- Animation speed adjustment
+- Pause and Resume controls
+- Reset and replay functionality
+- Real-time command execution log
+- Input validation and error handling
+- Automated unit testing
 
-## 🛠️ Technologies Used
+## Technologies Used
 
-- Python
+- Python 3
 - Tkinter
 - Object-Oriented Programming
 - Algorithm Design
+- Python unittest
 
-## ⚙️ How to Run
+## Algorithm Explanation
 
-1. Install Python.
-2. Clone this repository.
+The simulator evaluates two strategies.
+
+### Left Endpoint Strategy
+
+1. Move the robot to slot 1.
+2. Print characters from left to right.
+3. Move between consecutive printing positions.
+
+### Right Endpoint Strategy
+
+1. Move the robot to the last slot.
+2. Print characters from right to left.
+3. Move between consecutive printing positions.
+
+### Movement Calculation
+
+Left strategy:
+
+Left movements = (Starting Position - 1) + (Word Length - 1)
+
+Right strategy:
+
+Right movements = (Total Slots - Starting Position) + (Word Length - 1)
+
+The strategy with the lower movement count is selected. Ties are resolved in favour of the left strategy.
+
+## Example
+
+Input:
+
+- Total Slots: 10
+- Word: HELLO
+- Starting Position: 6
+
+Results:
+
+- Left Strategy: 9 movements
+- Right Strategy: 8 movements
+- Selected Strategy: RIGHT
+- Movement Savings: 1
+
+## How to Run
+
+1. Install Python 3.
+2. Clone the repository.
 3. Open the project folder in VS Code.
-4. Run:
+4. Run the simulator:
 
 ```bash
 python main.py
 ```
 
-## 🧠 Working Algorithm
+## Run Automated Tests
 
-1. Accept the total number of slots.
-2. Accept the word to be printed.
-3. Accept the robot's starting position.
-4. Calculate the distance to the left and right endpoints.
-5. Select the nearer endpoint.
-6. Generate movement and printing commands.
-7. Display the robot's movement and printed characters.
+Execute:
 
-## 📸 Screenshots
+```bash
+python -m unittest discover -s test_cases -v
+```
+
+The test suite checks movement calculations, strategy selection, command generation, printing order, input validation and reset functionality.
+
+## Project Structure
+
+```text
+Robot-Printing-Simulator/
+│
+├── main.py
+├── README.md
+├── requirements.txt
+├── .gitignore
+│
+├── screenshots/
+│   ├── interface.png
+│   └── simulation.png
+│
+└── test_cases/
+    └── test_robot.py
+```
+
+## Screenshots
 
 ### Main Interface
 
-![Simulator Interface](screenshots/interface.png)
+![Main Interface](screenshots/interface.png)
 
-### Completed Simulation
+### Simulation Output
 
 ![Simulation Output](screenshots/simulation.png)
 
-## 🚀 Future Enhancements
+## Future Scope
 
-- Compare different movement algorithms.
-- Add animation speed control.
-- Display movement efficiency statistics.
-- Add automated unit testing.
+- Multi-axis robotic movement simulation
+- Obstacle-aware movement planning
+- More advanced path-planning algorithms
+- Simulation performance analytics
+- Hardware integration with physical robotic systems
 
-## 👩‍💻 Author
+## Author
 
-**Shailaja Saragade**
+Shailaja Saragade
